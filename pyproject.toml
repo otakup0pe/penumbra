@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "penumbra"
+version = "0.1.0"
+description = "Utility integrations for Motion Blinds / Dooya / Brel-Home motorized blinds"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [{ name = "otakup0pe" }]
+keywords = [
+    "prometheus",
+    "exporter",
+    "motion-blinds",
+    "dooya",
+    "brel-home",
+    "home-automation",
+    "monitoring",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Monitoring",
+    "Topic :: Home Automation",
+]
+dependencies = [
+    "motionblinds>=0.6.30",
+    "prometheus-client>=0.20.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+]
+
+[project.scripts]
+penumbra = "penumbra.exporter:main"
+
+[project.urls]
+Homepage = "https://github.com/otakup0pe/penumbra"
+Source = "https://github.com/otakup0pe/penumbra"
+
+[tool.setuptools.packages.find]
+include = ["penumbra*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
