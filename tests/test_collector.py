@@ -7,6 +7,7 @@ from penumbra.collector import (
     PenumbraCollector,
     Poller,
     _as_motor_map,
+    _blind_family,
     _nudge_target,
     identify_blind,
 )
@@ -98,6 +99,13 @@ def test_nudge_target_moves_toward_mid_travel():
     assert _nudge_target(30) == 50
     assert _nudge_target(90) == 70
     assert _nudge_target(50) == 30  # tie goes toward open
+
+
+def test_blind_family_maps_type_to_chemistry():
+    assert _blind_family("RollerBlind") == "roller"
+    assert _blind_family("HoneycombBlind") == "honeycomb"
+    assert _blind_family("SomeOtherType") == "other"
+    assert _blind_family("") == "other"
 
 
 def test_identify_blind_scalar_jogs_and_restores():
@@ -228,4 +236,32 @@ def test_collector_emits_expected_metrics():
             "motion_blinds_up", {"mac": "aa", "name": "Living Room"}
         )
         == 1.0
+    )
+    # voltage carries the blind_family label so per-family alert thresholds
+    # can select honeycomb vs roller chemistry
+    assert (
+        registry.get_sample_value(
+            "motion_blinds_battery_voltage_volts",
+            {"mac": "aa", "name": "Living Room", "motor": "C", "blind_family": "roller"},
+        )
+        == 6.2
+    )
+
+
+def test_collector_voltage_carries_honeycomb_family():
+    blind = FakeBlind(
+        "bb", 19, 10.67, 0, blind_type="HoneycombBlind"
+    )
+    gateway = FakeGateway([blind])
+    with patch("penumbra.collector.MotionGateway", return_value=gateway):
+        poller = Poller(_config(blind_names={"bb": "Honey 4"}))
+        poller.poll_once()
+    registry = CollectorRegistry()
+    registry.register(PenumbraCollector(poller))
+    assert (
+        registry.get_sample_value(
+            "motion_blinds_battery_voltage_volts",
+            {"mac": "bb", "name": "Honey 4", "motor": "C", "blind_family": "honeycomb"},
+        )
+        == 10.67
     )

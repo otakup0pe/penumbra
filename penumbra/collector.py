@@ -1,21 +1,12 @@
 """Polling and Prometheus collection for Motion Blinds gateways.
 
-Design notes
-------------
-* The gateway reaches blinds over 433 MHz radio. Calling ``blind.Update()``
-  triggers that radio round-trip on every poll, which *consumes blind
-  battery* -- the very thing we are trying to preserve. So by default we read
-  the gateway's cached status (``blind.Update_from_cache()``), which involves
-  no radio traffic. Set ``PENUMBRA_USE_RADIO=true`` only if you accept the
-  battery cost of live radio reads.
-* ``battery_level``/``battery_voltage``/``position`` are scalars for ordinary
-  blinds but dicts keyed by motor ("T"/"B"/"C") for Top-Down-Bottom-Up (TDBU)
-  blinds. We normalise both into {motor: value}, using motor "C" for
-  single-motor blinds, so a consistent ``motor`` label is always present.
-* Polling runs on its own thread at ``poll_interval``; the Prometheus
-  ``/metrics`` scrape reads the latest snapshot. This decouples scrape cadence
-  from device-poll cadence, so a tight Prometheus scrape does not hammer the
-  gateway/radio.
+Unless `PENUMBRA_USE_RADIO=true` only data previous cached in the
+controller will be used. This means if you use the stock remote,
+rather than a cloud integration or app, you will not get accurate
+information. Enabling the radio usage will have an impact on battery
+life. Also note that with many supported blinds the battery level is
+all lies.
+
 """
 from __future__ import annotations
 
@@ -56,6 +47,30 @@ def _nudge_target(position: float, delta: float = 20.0) -> int:
     if position >= 50:
         return round(max(0.0, position - delta))
     return round(min(100.0, position + delta))
+
+
+# The motionblinds library exposes blind_type as a BlindType IntEnum, which
+# stringifies to the member name. Verified values (motion_blinds.py:58-65):
+#   BlindType.RollerBlind = 1      -> "RollerBlind"
+#   BlindType.HoneycombBlind = 4   -> "HoneycombBlind"
+# These two families have distinct battery chemistry (Rollers ~8V, Honeys
+# ~12V), so voltage-alert thresholds must be selected per family.
+_BLIND_TYPE_ROLLER = "RollerBlind"
+_BLIND_TYPE_HONEYCOMB = "HoneycombBlind"
+
+
+def _blind_family(blind_type: str) -> str:
+    """Map a motionblinds blind_type string to a battery-chemistry family.
+
+    Returns 'roller', 'honeycomb', or 'other'. Unknown types fall back to
+    'other' so the alert can exclude them from family-specific voltage
+    thresholds rather than firing on the wrong curve.
+    """
+    if blind_type == _BLIND_TYPE_ROLLER:
+        return "roller"
+    if blind_type == _BLIND_TYPE_HONEYCOMB:
+        return "honeycomb"
+    return "other"
 
 
 def identify_blind(config: "Config", mac: str, settle: float = 3.0, sleeper=time.sleep) -> str:
@@ -110,6 +125,7 @@ class BlindSnapshot:
     mac: str
     name: str
     blind_type: str
+    blind_family: str
     available: bool
     is_charging: Optional[bool]
     rssi: Optional[int]
@@ -170,11 +186,13 @@ class Poller:
                 else:
                     blind.Update_from_cache()
                 mac = str(blind.mac)
+                blind_type = str(getattr(blind, "blind_type", "") or "")
                 blinds.append(
                     BlindSnapshot(
                         mac=mac,
                         name=self._config.blind_names.get(mac, mac),
-                        blind_type=str(getattr(blind, "blind_type", "") or ""),
+                        blind_type=blind_type,
+                        blind_family=_blind_family(blind_type),
                         available=bool(getattr(blind, "available", False)),
                         is_charging=getattr(blind, "is_charging", None),
                         rssi=getattr(blind, "RSSI", None),
@@ -296,7 +314,7 @@ class PenumbraCollector(Collector):
         battery_voltage = GaugeMetricFamily(
             "motion_blinds_battery_voltage_volts",
             "Blind battery voltage in volts",
-            labels=["mac", "name", "motor"],
+            labels=["mac", "name", "motor", "blind_family"],
         )
         position = GaugeMetricFamily(
             "motion_blinds_position_percent",
@@ -319,7 +337,7 @@ class PenumbraCollector(Collector):
             for motor, val in blind.battery_level.items():
                 battery_level.add_metric([blind.mac, blind.name, motor], val)
             for motor, val in blind.battery_voltage.items():
-                battery_voltage.add_metric([blind.mac, blind.name, motor], val)
+                battery_voltage.add_metric([blind.mac, blind.name, motor, blind.blind_family], val)
             for motor, val in blind.position.items():
                 position.add_metric([blind.mac, blind.name, motor], val)
             if blind.is_charging is not None:
