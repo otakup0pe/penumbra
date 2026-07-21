@@ -163,7 +163,10 @@ class Poller:
             self._gateway.Update()
             for blind in self._gateway.device_list.values():
                 if self._config.use_radio:
-                    blind.Update()
+                    # Update_trigger sends a unicast command to the gateway
+                    # to poll the blind via 433MHz, then returns the immediate
+                    # cached response — no multicast wait. Works across VLANs.
+                    blind.Update_trigger()
                 else:
                     blind.Update_from_cache()
                 mac = str(blind.mac)

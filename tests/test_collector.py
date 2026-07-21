@@ -35,6 +35,7 @@ class FakeBlind:
         self.blind_type = blind_type
         self.updated_from_cache = 0
         self.updated_radio = 0
+        self.updated_trigger = 0
         self.set_position_calls = []
         self.open_calls = 0
         self.stop_calls = 0
@@ -44,6 +45,9 @@ class FakeBlind:
 
     def Update(self):
         self.updated_radio += 1
+
+    def Update_trigger(self):
+        self.updated_trigger += 1
 
     def Set_position(self, position, motor=None, width=None, angle=None, restore_angle=False):
         self.set_position_calls.append((position, motor))
@@ -180,8 +184,8 @@ def test_poll_once_uses_radio_when_configured():
     with patch("penumbra.collector.MotionGateway", return_value=gateway):
         poller = Poller(_config(use_radio=True))
         poller.poll_once()
-    assert blind.updated_radio == 1
-    assert blind.updated_from_cache == 0
+    assert blind.updated_trigger == 1
+    assert blind.updated_radio == 0
 
 
 def test_poll_failure_retains_previous_blinds():
