@@ -3,7 +3,9 @@
 #   test    -- runs the pytest suite inside the container (`make test`)
 #   runtime -- the exporter image (default target of a plain `docker build`)
 
-FROM python:3.12-slim AS base
+# Pinned by digest so that a rebuild of the same tag shows up as an update in
+# .github/dependabot.yml. Use the multi-arch index digest, not a platform's.
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS base
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
